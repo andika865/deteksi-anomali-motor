@@ -462,5 +462,5 @@ else:
 st.divider()
 
 st.caption(
-    "SOIL AI | Sistem Deteksi Anomali Audio Motor Listrik"
+    "| Sistem Deteksi Anomali Audio Motor Listrik"
 )
