@@ -54,37 +54,39 @@ def trapezoid(x, a, b, c, d):
         return (x - a) / max(b - a, 1e-12)
     return (d - x) / max(d - c, 1e-12)
 
+
 def fuzzy_inference(entropy, rms_level):
-    # Membership input berada pada rentang 0..1.
-    e_low = trapezoid(entropy, 0.0, 0.0, 0.25, 0.55)
-    e_mid = triangular(entropy, 0.25, 0.5, 0.75)
-    e_high = trapezoid(entropy, 0.55, 0.78, 1.0, 1.0)
+    # Membership entropy
+    e_low = trapezoid(entropy, 0.0, 0.0, 0.30, 0.55)
+    e_mid = triangular(entropy, 0.30, 0.55, 0.80)
+    e_high = trapezoid(entropy, 0.60, 0.80, 1.0, 1.0)
 
-    r_low = trapezoid(rms_level, 0.0, 0.0, 0.20, 0.50)
-    r_mid = triangular(rms_level, 0.20, 0.5, 0.80)
-    r_high = trapezoid(rms_level, 0.50, 0.78, 1.0, 1.0)
+    # Membership RMS
+    r_low = trapezoid(rms_level, 0.0, 0.0, 0.30, 0.55)
+    r_mid = triangular(rms_level, 0.30, 0.55, 0.80)
+    r_high = trapezoid(rms_level, 0.60, 0.80, 1.0, 1.0)
 
-    y = np.linspace(0, 1, 501)
-    out_low = np.maximum(0, np.minimum((0.45-y)/0.30, 1))
-    out_mid = np.maximum(0, 1 - np.abs(y-0.5)/0.30)
-    out_high = np.maximum(0, np.minimum((y-0.55)/0.30, 1))
-
+    # Aturan fuzzy Sugeno
     rules = [
-        (min(e_low, r_low), out_low),
-        (min(e_low, r_mid), out_low),
-        (min(e_mid, r_low), out_mid),
-        (min(e_mid, r_mid), out_mid),
-        (min(e_high, r_low), out_mid),
-        (min(e_low, r_high), out_mid),
-        (min(e_mid, r_high), out_high),
-        (min(e_high, r_mid), out_high),
-        (min(e_high, r_high), out_high),
+        (min(e_low, r_low), 0.08),
+        (min(e_low, r_mid), 0.15),
+        (min(e_low, r_high), 0.38),
+        (min(e_mid, r_low), 0.38),
+        (min(e_mid, r_mid), 0.52),
+        (min(e_mid, r_high), 0.76),
+        (min(e_high, r_low), 0.55),
+        (min(e_high, r_mid), 0.80),
+        (min(e_high, r_high), 0.95)
     ]
-    aggregated = np.zeros_like(y)
-    for strength, consequent in rules:
-        aggregated = np.maximum(aggregated, np.minimum(strength, consequent))
-    score = float(np.sum(y * aggregated) / (np.sum(aggregated) + 1e-12))
-    return score
+
+    numerator = sum(a * b for a, b in rules)
+    denominator = sum(a for a, b in rules)
+
+    if denominator == 0:
+        return 0.0
+
+    return numerator / denominator
+
 
 def analyze_audio(sample_rate, audio):
     nperseg = min(2048, len(audio))
@@ -101,18 +103,22 @@ def analyze_audio(sample_rate, audio):
 
     rms = float(np.sqrt(np.mean(audio ** 2)))
     rms_dbfs = float(20 * np.log10(rms + 1e-12))
-    rms_level = float(np.clip((rms_dbfs + 60) / 60, 0, 1))
+   rms_level = float(np.clip((rms_dbfs + 50) / 45, 0, 1))
     score = fuzzy_inference(normalized_entropy, rms_level)
 
-    if score >= 0.67:
-        status = "Indikasi anomali tinggi"
-        alarm = "TINGGI"
-    elif score >= 0.40:
-        status = "Indikasi anomali sedang"
-        alarm = "SEDANG"
-    else:
-        status = "Indikasi anomali rendah"
-        alarm = "RENDAH"
+   
+if score < 0.38:
+    status = "NORMAL"
+    alarm = "NORMAL"
+
+elif score < 0.68:
+    status = "ANOMALI SEDANG"
+    alarm = "SEDANG"
+
+else:
+    status = "ANOMALI"
+    alarm = "TINGGI"
+
 
     return {
         "freqs": freqs, "times": times, "magnitude": magnitude,
