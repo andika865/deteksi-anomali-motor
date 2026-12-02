@@ -103,7 +103,7 @@ def analyze_audio(sample_rate, audio):
 
     rms = float(np.sqrt(np.mean(audio ** 2)))
     rms_dbfs = float(20 * np.log10(rms + 1e-12))
-   rms_level = float(np.clip((rms_dbfs + 50) / 45, 0, 1))
+    rms_level = float(np.clip((rms_dbfs + 50) / 45, 0, 1))
     score = fuzzy_inference(normalized_entropy, rms_level)
 
    
