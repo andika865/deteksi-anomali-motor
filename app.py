@@ -12,17 +12,17 @@ from scipy.signal import stft
 # ==================================================
 
 st.set_page_config(
-    page_title="SOIL AI - Deteksi Anomali Motor",
+    page_title="Deteksi Anomali Motor",
     page_icon="🔊",
     layout="wide"
 )
 
-st.title("🔊 SOIL AI")
+st.title("🔊 Pendeteksi Anomali Motor")
 st.subheader("Sistem Deteksi Anomali Audio Motor Listrik")
 
 st.write(
     "Analisis kondisi motor listrik berdasarkan gelombang audio, "
-    "FFT, STFT, spectral entropy, RMS, dan fuzzy Sugeno."
+    "FFT, STFT, spectral entropy, RMS, dan fuzzy Inference."
 )
 
 st.divider()
