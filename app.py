@@ -175,68 +175,107 @@ def triangular(x, a, b, c):
 
 def fuzzy_inference(entropy, rms_level):
 
-    # Membership Spectral Entropy
+    # =========================================
+    # 1. FUZZIFIKASI INPUT SPECTRAL ENTROPY
+    # =========================================
 
-    e_low = trapezoid(
-        entropy, 0.0, 0.0, 0.30, 0.55
-    )
+    e_low = trapezoid(entropy, 0.0, 0.0, 0.30, 0.55)
+    e_mid = triangular(entropy, 0.30, 0.55, 0.80)
+    e_high = trapezoid(entropy, 0.60, 0.80, 1.0, 1.0)
 
-    e_mid = triangular(
-        entropy, 0.30, 0.55, 0.80
-    )
+    # =========================================
+    # 2. FUZZIFIKASI INPUT RMS
+    # =========================================
 
-    e_high = trapezoid(
-        entropy, 0.60, 0.80, 1.0, 1.0
-    )
+    r_low = trapezoid(rms_level, 0.0, 0.0, 0.30, 0.55)
+    r_mid = triangular(rms_level, 0.30, 0.55, 0.80)
+    r_high = trapezoid(rms_level, 0.60, 0.80, 1.0, 1.0)
 
-    # Membership RMS
+    # =========================================
+    # 3. OUTPUT MEMBERSHIP FUNCTION
+    # =========================================
 
-    r_low = trapezoid(
-        rms_level, 0.0, 0.0, 0.30, 0.55
-    )
+    output_universe = np.linspace(0, 1, 1001)
 
-    r_mid = triangular(
-        rms_level, 0.30, 0.55, 0.80
-    )
+    normal_mf = np.array([
+        trapezoid(x, 0.0, 0.0, 0.20, 0.40)
+        for x in output_universe
+    ])
 
-    r_high = trapezoid(
-        rms_level, 0.60, 0.80, 1.0, 1.0
-    )
+    medium_mf = np.array([
+        triangular(x, 0.25, 0.50, 0.75)
+        for x in output_universe
+    ])
 
-    # Sembilan aturan fuzzy Sugeno
+    anomaly_mf = np.array([
+        trapezoid(x, 0.60, 0.80, 1.0, 1.0)
+        for x in output_universe
+    ])
+
+    # =========================================
+    # 4. ATURAN FUZZY MAMDANI
+    # =========================================
 
     rules = [
 
-        (min(e_low, r_low), 0.08),
-        (min(e_low, r_mid), 0.15),
-        (min(e_low, r_high), 0.38),
+        (min(e_low, r_low), "normal"),
+        (min(e_low, r_mid), "normal"),
+        (min(e_low, r_high), "medium"),
 
-        (min(e_mid, r_low), 0.38),
-        (min(e_mid, r_mid), 0.52),
-        (min(e_mid, r_high), 0.76),
+        (min(e_mid, r_low), "medium"),
+        (min(e_mid, r_mid), "medium"),
+        (min(e_mid, r_high), "anomaly"),
 
-        (min(e_high, r_low), 0.55),
-        (min(e_high, r_mid), 0.80),
-        (min(e_high, r_high), 0.95)
+        (min(e_high, r_low), "medium"),
+        (min(e_high, r_mid), "anomaly"),
+        (min(e_high, r_high), "anomaly")
 
     ]
 
-    numerator = sum(
-        strength * output
-        for strength, output in rules
-    )
+    # =========================================
+    # 5. IMPLIKASI DAN AGREGASI
+    # =========================================
 
-    denominator = sum(
-        strength
-        for strength, output in rules
-    )
+    aggregated = np.zeros_like(output_universe)
 
-    if denominator == 0:
+    for strength, category in rules:
+
+        if category == "normal":
+            output_mf = normal_mf
+
+        elif category == "medium":
+            output_mf = medium_mf
+
+        else:
+            output_mf = anomaly_mf
+
+        # Implikasi menggunakan MIN
+        clipped = np.minimum(
+            strength,
+            output_mf
+        )
+
+        # Agregasi menggunakan MAX
+        aggregated = np.maximum(
+            aggregated,
+            clipped
+        )
+
+    # =========================================
+    # 6. DEFUZZIFIKASI CENTROID
+    # =========================================
+
+    area = np.sum(aggregated)
+
+    if area == 0:
         return 0.0
 
-    score = numerator / denominator
+    score = np.sum(
+        output_universe * aggregated
+    ) / area
 
-    return float(np.clip(score, 0.0, 1.0))
+    return float(np.clip(score, 0, 1))
+
 
 
 # =====================================================
@@ -387,38 +426,27 @@ def analyze_audio(audio, sample_rate):
     # KLASIFIKASI MOTOR
     # ---------------------------------------------
 
+   
+    # KLASIFIKASI HASIL FUZZY MAMDANI
+
     if score < 0.38:
 
         status = "NORMAL"
-
         alarm = "🟢"
-
-        description = (
-            "Motor terindikasi dalam kondisi normal "
-            "berdasarkan karakteristik audio."
-        )
+        description = "Motor terindikasi dalam kondisi normal."
 
     elif score < 0.68:
 
         status = "ANOMALI SEDANG"
-
         alarm = "🟡"
-
-        description = (
-            "Motor menunjukkan indikasi anomali sedang. "
-            "Disarankan melakukan pemeriksaan lebih lanjut."
-        )
+        description = "Motor menunjukkan indikasi anomali sedang."
 
     else:
 
         status = "ANOMALI"
-
         alarm = "🔴"
+        description = "Motor menunjukkan indikasi anomali tinggi."
 
-        description = (
-            "Motor menunjukkan indikasi anomali tinggi. "
-            "Disarankan melakukan pemeriksaan kondisi motor."
-        )
 
     # ---------------------------------------------
     # HASIL ANALISIS
