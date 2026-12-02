@@ -2,5 +2,5 @@ streamlit
 numpy
 scipy
 matplotlib
-pandas
 soundfile
+pandas
