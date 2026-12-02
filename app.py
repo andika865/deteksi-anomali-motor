@@ -1,247 +1,481 @@
-import io
+
 import streamlit as st
 import numpy as np
 import soundfile as sf
 import matplotlib.pyplot as plt
-from scipy.signal import stft
 
-# ==================================================
-# KONFIGURASI APLIKASI
-# ==================================================
+from scipy.signal import stft
+import io
+
+
+# =====================================================
+# KONFIGURASI HALAMAN
+# =====================================================
 
 st.set_page_config(
-    page_title="- Deteksi Anomali Motor",
+    page_title="Pendeteksi Anomali Motor",
     page_icon="🔊",
     layout="wide"
 )
 
-st.title("🔊 SDAAM")
-st.subheader("Sistem Deteksi Anomali Audio Motor Listrik")
 
-st.write(
-    "Analisis kondisi motor listrik berdasarkan gelombang audio, "
-    "FFT, STFT, spectral entropy, RMS, dan fuzzy Inference."
+# =====================================================
+# CSS DASHBOARD
+# =====================================================
+
+st.markdown("""
+<style>
+
+.stApp {
+    background-color: #f4f6fa;
+}
+
+[data-testid="stSidebar"] {
+    background-color: #172b4d;
+}
+
+[data-testid="stSidebar"] * {
+    color: white;
+}
+
+.main-title {
+    font-size: 34px;
+    font-weight: 700;
+    color: #172b4d;
+}
+
+.subtitle {
+    font-size: 15px;
+    color: #64748b;
+    margin-bottom: 25px;
+}
+
+.section-title {
+    font-size: 22px;
+    font-weight: 650;
+    color: #172b4d;
+    margin-top: 20px;
+}
+
+.result-card {
+    background-color: white;
+    border-radius: 12px;
+    padding: 20px;
+    border: 1px solid #e2e8f0;
+    margin-bottom: 15px;
+}
+
+.footer {
+    text-align: center;
+    color: #64748b;
+    font-size: 12px;
+    padding: 25px;
+}
+
+</style>
+""", unsafe_allow_html=True)
+
+
+# =====================================================
+# HEADER
+# =====================================================
+
+st.markdown(
+    '<div class="main-title">PENDETEKSI ANOMALI MOTOR</div>',
+    unsafe_allow_html=True
 )
 
-st.divider()
+st.markdown(
+    '<div class="subtitle">'
+    'Sistem Deteksi Kondisi Motor Listrik Berdasarkan '
+    'Analisis Sinyal Audio'
+    '</div>',
+    unsafe_allow_html=True
+)
 
 
-# ==================================================
-# FUNGSI FUZZY
-# ==================================================
+# =====================================================
+# SIDEBAR
+# =====================================================
+
+with st.sidebar:
+
+    st.title("Pendeteksi Motor")
+
+    st.write("Sistem Analisis Audio Motor Listrik")
+
+    st.divider()
+
+    st.subheader("Metode Analisis")
+
+    st.write("1. RMS")
+    st.write("2. FFT")
+    st.write("3. STFT")
+    st.write("4. Spectral Entropy")
+    st.write("5. Fuzzy Sugeno")
+
+    st.divider()
+
+    st.caption("Versi aplikasi 1.0")
+
+
+# =====================================================
+# FUNGSI MEMBERSHIP FUZZY
+# =====================================================
 
 def trapezoid(x, a, b, c, d):
 
-    if x <= a or x >= d:
+    if x < a or x > d:
         return 0.0
 
     if b <= x <= c:
         return 1.0
 
-    if a < x < b:
-        return (x - a) / (b - a) if b != a else 1.0
+    if a <= x < b:
 
-    if c < x < d:
-        return (d - x) / (d - c) if d != c else 1.0
+        if b == a:
+            return 1.0
+
+        return (x - a) / (b - a)
+
+    if c < x <= d:
+
+        if d == c:
+            return 1.0
+
+        return (d - x) / (d - c)
 
     return 0.0
 
 
 def triangular(x, a, b, c):
 
-    if x <= a or x >= c:
+    if x < a or x > c:
         return 0.0
 
     if x == b:
         return 1.0
 
     if x < b:
-        return (x - a) / (b - a) if b != a else 1.0
 
-    return (c - x) / (c - b) if c != b else 1.0
+        if b == a:
+            return 1.0
+
+        return (x - a) / (b - a)
+
+    if c == b:
+        return 1.0
+
+    return (c - x) / (c - b)
 
 
-# ==================================================
-# FUZZY INFERENCE SUGENO
-# ==================================================
+# =====================================================
+# FUZZY INFERENCE SYSTEM SUGENO
+# =====================================================
 
 def fuzzy_inference(entropy, rms_level):
 
-    e_low = trapezoid(entropy, 0.0, 0.0, 0.30, 0.55)
-    e_mid = triangular(entropy, 0.30, 0.55, 0.80)
-    e_high = trapezoid(entropy, 0.60, 0.80, 1.0, 1.0)
+    # Membership Spectral Entropy
 
-    r_low = trapezoid(rms_level, 0.0, 0.0, 0.30, 0.55)
-    r_mid = triangular(rms_level, 0.30, 0.55, 0.80)
-    r_high = trapezoid(rms_level, 0.60, 0.80, 1.0, 1.0)
+    e_low = trapezoid(
+        entropy, 0.0, 0.0, 0.30, 0.55
+    )
+
+    e_mid = triangular(
+        entropy, 0.30, 0.55, 0.80
+    )
+
+    e_high = trapezoid(
+        entropy, 0.60, 0.80, 1.0, 1.0
+    )
+
+    # Membership RMS
+
+    r_low = trapezoid(
+        rms_level, 0.0, 0.0, 0.30, 0.55
+    )
+
+    r_mid = triangular(
+        rms_level, 0.30, 0.55, 0.80
+    )
+
+    r_high = trapezoid(
+        rms_level, 0.60, 0.80, 1.0, 1.0
+    )
+
+    # Sembilan aturan fuzzy Sugeno
 
     rules = [
+
         (min(e_low, r_low), 0.08),
         (min(e_low, r_mid), 0.15),
         (min(e_low, r_high), 0.38),
+
         (min(e_mid, r_low), 0.38),
         (min(e_mid, r_mid), 0.52),
         (min(e_mid, r_high), 0.76),
+
         (min(e_high, r_low), 0.55),
         (min(e_high, r_mid), 0.80),
         (min(e_high, r_high), 0.95)
+
     ]
 
-    numerator = sum(a * b for a, b in rules)
-    denominator = sum(a for a, b in rules)
+    numerator = sum(
+        strength * output
+        for strength, output in rules
+    )
+
+    denominator = sum(
+        strength
+        for strength, output in rules
+    )
 
     if denominator == 0:
         return 0.0
 
-    return numerator / denominator
+    score = numerator / denominator
+
+    return float(np.clip(score, 0.0, 1.0))
 
 
-# ==================================================
-# ANALISIS AUDIO
-# ==================================================
+# =====================================================
+# FUNGSI ANALISIS AUDIO
+# =====================================================
 
 def analyze_audio(audio, sample_rate):
 
-    audio = np.asarray(audio, dtype=np.float64)
+    # Konversi stereo menjadi mono
 
-    # Stereo menjadi mono
-    if audio.ndim == 2:
+    if audio.ndim > 1:
         audio = np.mean(audio, axis=1)
 
+    audio = np.asarray(audio, dtype=np.float64)
     audio = np.nan_to_num(audio)
 
     if len(audio) < 2:
-        raise ValueError("Audio terlalu pendek.")
+        raise ValueError(
+            "Audio terlalu pendek untuk dianalisis."
+        )
 
-    if sample_rate <= 0:
-        raise ValueError("Sample rate tidak valid.")
+    if not np.any(audio):
+        raise ValueError(
+            "Audio kosong atau tidak memiliki sinyal."
+        )
 
-    # Normalisasi audio
-    peak = np.max(np.abs(audio))
+    # ---------------------------------------------
+    # PERHITUNGAN RMS
+    # ---------------------------------------------
 
-    if peak > 1.0:
-        audio = audio / peak
+    rms = np.sqrt(np.mean(audio ** 2))
 
-    # RMS
-    rms = float(np.sqrt(np.mean(audio ** 2)))
+    if rms > 0:
+        rms_dbfs = 20 * np.log10(rms)
+    else:
+        rms_dbfs = -100.0
 
-    rms_dbfs = float(
-        20 * np.log10(max(rms, 1e-10))
-    )
+    rms_dbfs = float(np.clip(rms_dbfs, -100, 0))
 
     rms_level = float(
         np.clip((rms_dbfs + 50) / 45, 0, 1)
     )
 
-    # Waktu untuk grafik gelombang
-    time_axis = np.arange(len(audio)) / sample_rate
+    # ---------------------------------------------
+    # DOMAIN WAKTU
+    # ---------------------------------------------
 
+    time_axis = (
+        np.arange(len(audio)) / sample_rate
+    )
+
+    # ---------------------------------------------
     # FFT
-    fft_values = np.fft.rfft(audio)
-    fft_magnitude = np.abs(fft_values)
+    # ---------------------------------------------
 
-    fft_frequency = np.fft.rfftfreq(
+    fft_result = np.fft.rfft(audio)
+
+    fft_amplitude = (
+        np.abs(fft_result) / len(audio)
+    ) * 2
+
+    frequency = np.fft.rfftfreq(
         len(audio),
         d=1 / sample_rate
     )
 
-    # Normalisasi amplitudo FFT
-    fft_amplitude = (
-        2 * fft_magnitude / len(audio)
-    )
+    # Frekuensi puncak selain DC
 
+    if len(fft_amplitude) > 1:
+
+        peak_index = (
+            np.argmax(fft_amplitude[1:]) + 1
+        )
+
+        peak_frequency = float(
+            frequency[peak_index]
+        )
+
+    else:
+        peak_frequency = 0.0
+
+    # ---------------------------------------------
     # STFT
+    # ---------------------------------------------
+
     nperseg = min(2048, len(audio))
 
-    freqs, times, Zxx = stft(
+    noverlap = nperseg // 2
+
+    frequencies, times, Zxx = stft(
         audio,
         fs=sample_rate,
         nperseg=nperseg,
-        noverlap=nperseg // 2
+        noverlap=noverlap
     )
 
     magnitude = np.abs(Zxx)
 
-    # Spectral entropy
-    power = magnitude ** 2
+    # ---------------------------------------------
+    # SPECTRAL ENTROPY
+    # ---------------------------------------------
 
-    total_power = np.sum(power, axis=0)
+    power = np.mean(magnitude ** 2, axis=1)
 
-    probability = power / (
-        total_power[np.newaxis, :] + 1e-12
-    )
+    total_power = np.sum(power)
 
-    entropy_per_frame = -np.sum(
-        probability * np.log2(probability + 1e-12),
-        axis=0
-    )
+    if total_power > 0:
 
-    max_entropy = np.log2(max(len(freqs), 2))
+        probability = power / total_power
 
-    entropy = float(
-        np.mean(entropy_per_frame) / max_entropy
-    )
+        probability = probability[
+            probability > 0
+        ]
+
+        entropy = -np.sum(
+            probability * np.log2(probability)
+        )
+
+        if len(power) > 1:
+
+            max_entropy = np.log2(len(power))
+
+            if max_entropy > 0:
+                entropy = entropy / max_entropy
+            else:
+                entropy = 0.0
+
+        else:
+            entropy = 0.0
+
+    else:
+        entropy = 0.0
 
     entropy = float(
         np.clip(entropy, 0, 1)
     )
 
-    # Fuzzy Sugeno
+    # ---------------------------------------------
+    # FUZZY SUGENO
+    # ---------------------------------------------
+
     score = fuzzy_inference(
         entropy,
         rms_level
     )
 
-    # Kategori
+    # ---------------------------------------------
+    # KLASIFIKASI MOTOR
+    # ---------------------------------------------
+
     if score < 0.38:
+
         status = "NORMAL"
+
         alarm = "🟢"
-        description = "Karakteristik audio berada pada kategori normal."
+
+        description = (
+            "Motor terindikasi dalam kondisi normal "
+            "berdasarkan karakteristik audio."
+        )
 
     elif score < 0.68:
+
         status = "ANOMALI SEDANG"
+
         alarm = "🟡"
-        description = "Terdapat indikasi anomali sedang pada karakteristik audio."
+
+        description = (
+            "Motor menunjukkan indikasi anomali sedang. "
+            "Disarankan melakukan pemeriksaan lebih lanjut."
+        )
 
     else:
+
         status = "ANOMALI"
+
         alarm = "🔴"
-        description = "Terdapat indikasi anomali pada karakteristik audio."
+
+        description = (
+            "Motor menunjukkan indikasi anomali tinggi. "
+            "Disarankan melakukan pemeriksaan kondisi motor."
+        )
+
+    # ---------------------------------------------
+    # HASIL ANALISIS
+    # ---------------------------------------------
 
     return {
+
         "audio": audio,
+
+        "sample_rate": sample_rate,
+
         "time_axis": time_axis,
-        "fft_frequency": fft_frequency,
+
+        "frequency": frequency,
+
         "fft_amplitude": fft_amplitude,
-        "freqs": freqs,
+
+        "frequencies": frequencies,
+
         "times": times,
-        "magnitude": magnitude,
+
+        "stft": magnitude,
+
         "entropy": entropy,
-        "rms": rms,
+
+        "rms": float(rms),
+
         "rms_dbfs": rms_dbfs,
+
         "rms_level": rms_level,
+
+        "peak_frequency": peak_frequency,
+
         "score": score,
+
         "status": status,
+
         "alarm": alarm,
+
         "description": description
+
     }
 
 
-# ==================================================
-# INPUT FILE AUDIO
-# ==================================================
+# =====================================================
+# UPLOAD AUDIO
+# =====================================================
 
-st.header("1. Upload Audio Motor")
-
-uploaded_file = st.file_uploader(
-    "Pilih file audio motor",
-    type=["wav", "flac", "ogg"]
+st.markdown(
+    '<div class="section-title">1. Input Audio Motor</div>',
+    unsafe_allow_html=True
 )
 
-
-# ==================================================
-# PROSES AUDIO
-# ==================================================
+uploaded_file = st.file_uploader(
+    "Pilih file rekaman audio motor",
+    type=["wav", "flac", "ogg"]
+)
 
 if uploaded_file is not None:
 
@@ -249,32 +483,35 @@ if uploaded_file is not None:
 
     try:
 
-        audio_bytes = uploaded_file.getvalue()
-
         audio, sample_rate = sf.read(
-            io.BytesIO(audio_bytes),
+            io.BytesIO(uploaded_file.getvalue()),
             dtype="float64"
         )
 
-        duration = len(audio) / sample_rate
-
-        st.write(f"Sample rate: {sample_rate} Hz")
-        st.write(f"Durasi audio: {duration:.2f} detik")
+        if sample_rate <= 0:
+            raise ValueError(
+                "Sample rate audio tidak valid."
+            )
 
         result = analyze_audio(
             audio,
             sample_rate
         )
 
-        st.success("Analisis audio berhasil dilakukan.")
+        st.success(
+            "Audio berhasil dimuat dan dianalisis."
+        )
 
-        st.divider()
-
-        # ==========================================
+        # =============================================
         # HASIL DETEKSI
-        # ==========================================
+        # =============================================
 
-        st.header("2. Hasil Deteksi Anomali")
+        st.markdown(
+            '<div class="section-title">'
+            '2. Hasil Deteksi Anomali'
+            '</div>',
+            unsafe_allow_html=True
+        )
 
         col1, col2, col3 = st.columns(3)
 
@@ -293,172 +530,252 @@ if uploaded_file is not None:
             f"{result['rms_dbfs']:.2f} dB"
         )
 
-        st.subheader("Status Kondisi Motor")
+        # =============================================
+        # STATUS MOTOR
+        # =============================================
 
         st.markdown(
-            f"# {result['alarm']} {result['status']}"
+            '<div class="section-title">'
+            'Status Kondisi Motor'
+            '</div>',
+            unsafe_allow_html=True
         )
+
+        if result["status"] == "NORMAL":
+
+            st.success(
+                f"{result['alarm']} {result['status']}"
+            )
+
+        elif result["status"] == "ANOMALI SEDANG":
+
+            st.warning(
+                f"{result['alarm']} {result['status']}"
+            )
+
+        else:
+
+            st.error(
+                f"{result['alarm']} {result['status']}"
+            )
 
         st.write(result["description"])
 
         st.progress(
             result["score"],
-            text=f"Skor fuzzy: {result['score']:.4f}"
+            text=(
+                f"Skor fuzzy: "
+                f"{result['score']:.4f}"
+            )
         )
 
         st.caption(
-            "Skor fuzzy bukan persentase probabilitas kerusakan."
+            "Skor fuzzy merupakan nilai keluaran sistem, "
+            "bukan persentase probabilitas kerusakan."
         )
 
-        st.divider()
+        # =============================================
+        # BATAS KLASIFIKASI
+        # =============================================
 
-        # ==========================================
-        # GRAFIK 1: GELOMBANG AUDIO
-        # ==========================================
+        with st.expander(
+            "Lihat rentang klasifikasi"
+        ):
 
-        st.header("3. Grafik Gelombang Audio")
-        st.caption("Domain waktu (Time Domain)")
+            st.write(
+                "NORMAL: skor kurang dari 0,38"
+            )
 
-        fig1, ax1 = plt.subplots(figsize=(12, 4))
+            st.write(
+                "ANOMALI SEDANG: 0,38 sampai kurang dari 0,68"
+            )
+
+            st.write(
+                "ANOMALI: skor 0,68 sampai 1,00"
+            )
+
+        # =============================================
+        # INFORMASI TAMBAHAN
+        # =============================================
+
+        col4, col5 = st.columns(2)
+
+        col4.metric(
+            "Frekuensi Puncak",
+            f"{result['peak_frequency']:.2f} Hz"
+        )
+
+        col5.metric(
+            "Sample Rate",
+            f"{result['sample_rate']} Hz"
+        )
+
+        # =============================================
+        # GRAFIK GELOMBANG AUDIO
+        # =============================================
+
+        st.markdown(
+            '<div class="section-title">'
+            '3. Analisis Gelombang Audio'
+            '</div>',
+            unsafe_allow_html=True
+        )
+
+        fig1, ax1 = plt.subplots(
+            figsize=(12, 4)
+        )
+
+        audio = result["audio"]
+        time_axis = result["time_axis"]
 
         # Batasi titik grafik agar tetap ringan
-        max_points = 20000
-        step = max(1, len(result["audio"]) // max_points)
+
+        step = max(
+            1,
+            len(audio) // 20000
+        )
 
         ax1.plot(
-            result["time_axis"][::step],
-            result["audio"][::step],
+            time_axis[::step],
+            audio[::step],
             linewidth=0.7
         )
 
-        ax1.set_title("Gelombang Audio Motor Listrik")
-        ax1.set_xlabel("Waktu (detik)")
-        ax1.set_ylabel("Amplitudo")
-        ax1.grid(True)
+        ax1.set_title(
+            "Gelombang Audio Motor"
+        )
+
+        ax1.set_xlabel(
+            "Waktu (detik)"
+        )
+
+        ax1.set_ylabel(
+            "Amplitudo"
+        )
+
+        ax1.grid(True, alpha=0.3)
+
+        fig1.tight_layout()
 
         st.pyplot(fig1)
+
         plt.close(fig1)
 
-        st.divider()
+        # =============================================
+        # GRAFIK FFT
+        # =============================================
 
-        # ==========================================
-        # GRAFIK 2: GELOMBANG FREKUENSI FFT
-        # ==========================================
+        st.markdown(
+            '<div class="section-title">'
+            '4. Analisis Spektrum Frekuensi (FFT)'
+            '</div>',
+            unsafe_allow_html=True
+        )
 
-        st.header("4. Grafik Gelombang Frekuensi")
-        st.caption("Domain frekuensi (Frequency Domain) - FFT")
-
-        fig2, ax2 = plt.subplots(figsize=(12, 4))
+        fig2, ax2 = plt.subplots(
+            figsize=(12, 4)
+        )
 
         ax2.plot(
-            result["fft_frequency"],
+            result["frequency"],
             result["fft_amplitude"],
             linewidth=0.8
         )
 
-        ax2.set_title("Spektrum Frekuensi Audio Motor")
-        ax2.set_xlabel("Frekuensi (Hz)")
-        ax2.set_ylabel("Amplitudo")
-        ax2.set_xlim(0, sample_rate / 2)
-        ax2.grid(True)
+        ax2.set_title(
+            "Spektrum Frekuensi Audio Motor"
+        )
+
+        ax2.set_xlabel(
+            "Frekuensi (Hz)"
+        )
+
+        ax2.set_ylabel(
+            "Amplitudo"
+        )
+
+        ax2.grid(True, alpha=0.3)
+
+        fig2.tight_layout()
 
         st.pyplot(fig2)
+
         plt.close(fig2)
 
-        # Frekuensi puncak
-        if len(result["fft_amplitude"]) > 1:
+        # =============================================
+        # GRAFIK STFT
+        # =============================================
 
-            peak_index = np.argmax(
-                result["fft_amplitude"][1:]
-            ) + 1
+        st.markdown(
+            '<div class="section-title">'
+            '5. Spektrogram STFT'
+            '</div>',
+            unsafe_allow_html=True
+        )
 
-            peak_frequency = result["fft_frequency"][peak_index]
-
-            st.metric(
-                "Frekuensi Puncak",
-                f"{peak_frequency:.2f} Hz"
-            )
-
-        st.divider()
-
-        # ==========================================
-        # GRAFIK 3: SPEKTROGRAM STFT
-        # ==========================================
-
-        st.header("5. Spektrogram STFT")
-        st.caption("Perubahan frekuensi terhadap waktu")
-
-        fig3, ax3 = plt.subplots(figsize=(12, 5))
+        fig3, ax3 = plt.subplots(
+            figsize=(12, 5)
+        )
 
         magnitude_db = 20 * np.log10(
-            result["magnitude"] + 1e-10
+            result["stft"] + 1e-10
         )
 
-        plot = ax3.pcolormesh(
+        image = ax3.pcolormesh(
             result["times"],
-            result["freqs"],
+            result["frequencies"],
             magnitude_db,
-            shading="auto"
+            shading="auto",
+            cmap="viridis"
         )
 
-        ax3.set_title("Spektrogram Audio Motor")
-        ax3.set_xlabel("Waktu (detik)")
-        ax3.set_ylabel("Frekuensi (Hz)")
+        ax3.set_title(
+            "Spektrogram Audio Motor"
+        )
+
+        ax3.set_xlabel(
+            "Waktu (detik)"
+        )
+
+        ax3.set_ylabel(
+            "Frekuensi (Hz)"
+        )
 
         fig3.colorbar(
-            plot,
+            image,
             ax=ax3,
             label="Magnitudo (dB)"
         )
 
+        fig3.tight_layout()
+
         st.pyplot(fig3)
+
         plt.close(fig3)
-
-        st.divider()
-
-        # ==========================================
-        # INFORMASI
-        # ==========================================
-
-        st.header("6. Informasi Analisis")
-
-        st.write(
-            """
-            **Metode analisis yang digunakan:**
-
-            1. Time Domain: menampilkan bentuk gelombang audio terhadap waktu.
-            2. FFT: menampilkan distribusi amplitudo terhadap frekuensi.
-            3. STFT: menampilkan perubahan spektrum frekuensi terhadap waktu.
-            4. RMS: mengukur energi rata-rata sinyal audio.
-            5. Spectral Entropy: mengukur penyebaran energi spektrum.
-            6. Fuzzy Sugeno: menggabungkan nilai RMS dan entropy untuk menghasilkan skor deteksi.
-            """
-        )
 
     except Exception as error:
 
-        st.error("Terjadi kesalahan saat memproses audio.")
-
-        st.code(str(error))
-
-        st.info(
-            "Periksa kembali file audio dan pastikan formatnya WAV, FLAC, atau OGG."
+        st.error(
+            f"Terjadi kesalahan saat menganalisis audio: {error}"
         )
 
 else:
 
     st.info(
-        "Upload file audio motor untuk menampilkan gelombang audio, "
-        "spektrum frekuensi, dan spektrogram."
+        "Silakan unggah file audio motor untuk memulai analisis."
     )
 
 
-# ==================================================
+# =====================================================
 # FOOTER
-# ==================================================
+# =====================================================
 
-st.divider()
-
-st.caption(
-    "| Sistem Deteksi Anomali Audio Motor Listrik"
+st.markdown(
+    """
+    <div class="footer">
+        Pendeteksi Anomali Motor |
+        Analisis Audio dengan Fuzzy Sugeno
+    </div>
+    """,
+    unsafe_allow_html=True
 )
